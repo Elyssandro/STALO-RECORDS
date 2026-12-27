@@ -1,0 +1,6 @@
+{
+  "name": "STALO RECORDS — MUSIC IS ART!",
+  "description": "Discoteca virtual 3D e 2D em estética Pop Art com estantes interativas de vinil, vitrola 3D funcional, Sala de Audição reativa e motor de áudio Web Audio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
