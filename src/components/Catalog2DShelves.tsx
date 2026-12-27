@@ -3,10 +3,14 @@ import Fuse from 'fuse.js';
 import {
   Disc3,
   Heart,
+  Lock,
   Play,
   Radio,
   Search,
+  Settings,
   Shuffle,
+  Sparkles,
+  Tv,
   Upload,
   X,
 } from 'lucide-react';
@@ -17,6 +21,10 @@ import type { Album } from '../types/music';
 
 type ShelfFilter =
   | 'all'
+  | 'monthly'
+  | 'main-drive'
+  | 'flashback'
+  | 'sertanejo'
   | 'releases'
   | 'rare'
   | 'favorites'
@@ -27,6 +35,7 @@ type ShelfFilter =
 
 export const Catalog2DShelves: React.FC = () => {
   const albums = useStaloStore((s) => s.albums);
+  const driveCollections = useStaloStore((s) => s.driveCollections);
   const favoriteAlbumIds = useStaloStore((s) => s.favoriteAlbumIds);
   const playCounts = useStaloStore((s) => s.playCounts);
   const recentSearches = useStaloStore((s) => s.recentSearches);
@@ -70,12 +79,32 @@ export const Catalog2DShelves: React.FC = () => {
     [albums]
   );
 
+  const monthlyUpdateAlbums = useMemo(
+    () => albums.filter((a) => a.isMonthlyUpdate || a.shelfCategory === 'Atualizações Mensais'),
+    [albums]
+  );
+
+  const monthlyCollection = useMemo(
+    () => driveCollections.find((c) => c.id === 'drv-col-monthly'),
+    [driveCollections]
+  );
+
   const filteredAlbums = useMemo(() => {
     let list: Album[] = query.trim()
       ? fuse.search(query.trim()).map((res) => res.item)
       : [...albums];
 
-    if (shelfFilter === 'releases') list = list.filter((a) => a.isNewRelease);
+    if (shelfFilter === 'monthly') {
+      list = list.filter((a) => a.isMonthlyUpdate || a.shelfCategory === 'Atualizações Mensais');
+    } else if (shelfFilter === 'main-drive') {
+      list = list.filter((a) => a.shelfCategory === 'Acervo Principal');
+    } else if (shelfFilter === 'flashback') {
+      list = list.filter((a) => a.shelfCategory === 'Flashback' || a.genre.toLowerCase().includes('flashback'));
+    } else if (shelfFilter === 'sertanejo') {
+      list = list.filter(
+        (a) => a.shelfCategory === 'Sertanejo Universitário' || a.genre.toLowerCase().includes('sertanejo')
+      );
+    } else if (shelfFilter === 'releases') list = list.filter((a) => a.isNewRelease);
     else if (shelfFilter === 'rare') list = list.filter((a) => a.isRare);
     else if (shelfFilter === 'favorites') list = list.filter((a) => favoriteAlbumIds.includes(a.id));
     else if (shelfFilter === 'Nacional' || shelfFilter === 'Internacional') {
@@ -183,6 +212,83 @@ export const Catalog2DShelves: React.FC = () => {
         </div>
       </section>
 
+      {/* Dedicated Novidades — Atualizações Mensais & Exclusive Drive Shelves Strip */}
+      <section className="bg-white dark:bg-[#18181C] p-5 pop-border pop-shadow space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="inline-flex items-center gap-1.5 bg-[#FFE34D] text-[#111111] px-2.5 py-0.5 text-[11px] font-black uppercase pop-border">
+              <Sparkles className="h-3.5 w-3.5" />
+              NOVIDADES — ATUALIZAÇÕES MENSAIS
+            </div>
+            <h2 className="mt-1 font-display text-xl font-extrabold text-[#111111] dark:text-white">
+              Coleções Exclusivas Google Drive
+            </h2>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveView('stalo-mtv')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-extrabold bg-[#FF408F] text-white pop-border pop-press whitespace-nowrap"
+            >
+              <Tv className="h-3.5 w-3.5" />
+              STALO MTV (Videoclipes)
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveView('admin')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-extrabold bg-[#A2D9F7] text-[#111111] pop-border pop-press whitespace-nowrap"
+            >
+              <Settings className="h-3.5 w-3.5" />
+              Gerenciar Drive
+            </button>
+          </div>
+        </div>
+
+        {monthlyUpdateAlbums.length > 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {monthlyUpdateAlbums.slice(0, 4).map((album) => (
+              <div
+                key={album.id}
+                onClick={() => openInspector(album.id)}
+                className="flex cursor-pointer items-center gap-3 border-2 border-[#111111] bg-[#F6FAFD] dark:bg-[#22222A] p-2.5 hover:-translate-y-0.5 transition-transform"
+              >
+                <img
+                  src={album.coverUrl}
+                  alt={album.title}
+                  className="h-14 w-14 shrink-0 border-2 border-[#111111] object-cover"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-display text-sm font-extrabold text-[#111111] dark:text-white">
+                    {album.title}
+                  </p>
+                  <p className="truncate text-xs font-bold text-[#FF408F]">{album.artist}</p>
+                  <p className="font-mono text-[10px] text-[#4A5568] dark:text-zinc-400">
+                    {album.tracks.length} faixa(s) • {album.year ?? '—'}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-2 border-[#111111] bg-[#F6FAFD] dark:bg-[#121318] px-4 py-3 text-xs font-semibold text-[#111111] dark:text-zinc-200">
+            <span className="inline-flex items-center gap-2">
+              <Lock className="h-4 w-4 text-[#FF408F] shrink-0" />
+              {monthlyCollection?.lastSyncedAt && !monthlyCollection.playbackAuthorized
+                ? 'Coleção "Atualizações mensais" sincronizada, mas mantida privada até autorização de reprodução no Admin.'
+                : 'Nenhuma atualização mensal sincronizada e autorizada ainda. Conecte o Google Drive no Painel Admin para publicar novidades reais.'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveView('admin')}
+              className="px-3 py-1 bg-[#FFE34D] text-[#111111] font-extrabold border-2 border-[#111111] whitespace-nowrap"
+            >
+              Configurar no Admin
+            </button>
+          </div>
+        )}
+      </section>
+
       {/* Instant Typo-Tolerant Search + Radio & Shelf Filters */}
       <section className="bg-white dark:bg-[#18181C] p-4 sm:p-5 pop-border pop-shadow space-y-4">
         <div className="flex flex-col md:flex-row gap-3">
@@ -270,6 +376,10 @@ export const Catalog2DShelves: React.FC = () => {
             {(
               [
                 { id: 'all', label: 'Todas Estantes' },
+                { id: 'monthly', label: 'Atualizações Mensais' },
+                { id: 'main-drive', label: 'Acervo Principal' },
+                { id: 'flashback', label: 'Flashback' },
+                { id: 'sertanejo', label: 'Sertanejo Universitário' },
                 { id: 'releases', label: 'Lançamentos' },
                 { id: 'rare', label: 'Raros' },
                 { id: 'Nacional', label: 'Nacional' },
@@ -325,19 +435,37 @@ export const Catalog2DShelves: React.FC = () => {
             Nenhum vinil encontrado nesta estante
           </h2>
           <p className="mt-1 text-sm text-[#4A5568] dark:text-zinc-400">
-            Limpe os filtros ou importe arquivos MP3, WAV, FLAC ou OGG do seu computador.
+            {shelfFilter === 'flashback' ||
+            shelfFilter === 'sertanejo' ||
+            shelfFilter === 'monthly' ||
+            shelfFilter === 'main-drive'
+              ? 'Esta estante exclusiva exibe arquivos reais sincronizados e autorizados da coleção correspondente no Google Drive.'
+              : 'Limpe os filtros ou importe arquivos MP3, WAV, FLAC ou OGG do seu computador.'}
           </p>
-          <button
-            onClick={() => {
-              setQuery('');
-              setShelfFilter('all');
-              setGenreFilter('Todos');
-              setDecadeFilter('Todas');
-            }}
-            className="mt-4 px-4 py-2 text-xs font-extrabold bg-[#A2D9F7] text-[#111111] pop-border pop-press"
-          >
-            Mostrar Todo o Acervo
-          </button>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+            {(shelfFilter === 'flashback' ||
+              shelfFilter === 'sertanejo' ||
+              shelfFilter === 'monthly' ||
+              shelfFilter === 'main-drive') && (
+              <button
+                onClick={() => setActiveView('admin')}
+                className="px-4 py-2 text-xs font-extrabold bg-[#FF408F] text-white pop-border pop-press"
+              >
+                Sincronizar / Autorizar no Painel Admin
+              </button>
+            )}
+            <button
+              onClick={() => {
+                setQuery('');
+                setShelfFilter('all');
+                setGenreFilter('Todos');
+                setDecadeFilter('Todas');
+              }}
+              className="px-4 py-2 text-xs font-extrabold bg-[#A2D9F7] text-[#111111] pop-border pop-press"
+            >
+              Mostrar Todo o Acervo
+            </button>
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -406,7 +534,7 @@ export const Catalog2DShelves: React.FC = () => {
                     <div className="mt-1.5 flex items-center gap-1.5 text-xs text-[#4A5568] dark:text-zinc-400 truncate">
                       <span>{album.genre}</span>
                       <span aria-hidden="true">·</span>
-                      <span className="font-mono-tabular">{album.year}</span>
+                      <span className="font-mono-tabular">{album.year ?? '—'}</span>
                       <span aria-hidden="true">·</span>
                       <span>{album.originScope}</span>
                     </div>

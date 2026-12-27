@@ -26,10 +26,10 @@ export const STORAGE_PROVIDERS: StorageProviderCapabilities[] = [
   {
     id: 'google-drive',
     label: 'Google Drive API v3 (OAuth 2.0)',
-    status: 'ready-for-phase-2',
+    status: 'active',
     supportsRangeStreaming: true,
     supportsFolderSync: true,
-    description: 'Sincronização de pastas autorizadas via files.list e streaming HTTP Range (files.get?alt=media).',
+    description: 'Sincronização autenticada de múltiplas coleções via files.list e reprodução autorizada (files.get?alt=media).',
   },
   {
     id: 'supabase-storage',

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, Moon, Sun } from 'lucide-react';
+import { Download, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { usePWAInstall, useOnlineStatus } from '../hooks/usePWAInstall';
 import { useStaloStore } from '../store/useStaloStore';
 import type { AppView } from '../types/music';
@@ -9,12 +9,19 @@ const NAV_ITEMS: Array<{ id: AppView; label: string }> = [
   { id: 'catalog2d', label: 'Estantes 2D' },
   { id: 'turntable', label: 'Vitrola' },
   { id: 'listening-room', label: 'Audição' },
+  { id: 'stalo-mtv', label: 'STALO MTV' },
   { id: 'collection', label: 'Coleção' },
+];
+
+const MOBILE_NAV_ITEMS: Array<{ id: AppView; label: string }> = [
+  ...NAV_ITEMS,
+  { id: 'admin', label: 'Admin' },
 ];
 
 export const TopNavBar: React.FC = () => {
   const activeView = useStaloStore((s) => s.activeView);
   const theme = useStaloStore((s) => s.preferences.theme);
+  const isDriveConnected = useStaloStore((s) => s.isDriveConnected);
   const setActiveView = useStaloStore((s) => s.setActiveView);
   const toggleTheme = useStaloStore((s) => s.toggleTheme);
 
@@ -26,7 +33,7 @@ export const TopNavBar: React.FC = () => {
     <>
       {/* Strict 3-Zone Top Bar Contract (64px height, single-line controls) */}
       <header className="sticky top-0 z-40 h-16 w-full bg-white dark:bg-[#141418] border-b-[3px] border-[#111111] dark:border-white/25">
-        <div className="mx-auto max-w-[1440px] h-full px-4 sm:px-6 flex items-center justify-between gap-8">
+        <div className="mx-auto max-w-[1440px] h-full px-4 sm:px-6 flex items-center justify-between gap-6">
           {/* Zone 1: Single text element Brand Wordmark */}
           <button
             onClick={() => setActiveView('store3d')}
@@ -35,10 +42,10 @@ export const TopNavBar: React.FC = () => {
             STALO <span className="text-[#FF408F]">RECORDS</span>
           </button>
 
-          {/* Zone 2: 5 clean single-line navigation links */}
+          {/* Zone 2: Clean single-line navigation links */}
           <nav
             aria-label="Navegação principal"
-            className="hidden md:flex items-center gap-6 text-sm font-bold text-[#111111] dark:text-zinc-200"
+            className="hidden md:flex items-center gap-5 text-sm font-bold text-[#111111] dark:text-zinc-200"
           >
             {NAV_ITEMS.map((item) => {
               const active = activeView === item.id;
@@ -58,8 +65,23 @@ export const TopNavBar: React.FC = () => {
             })}
           </nav>
 
-          {/* Zone 3: Single primary action group (Theme + conditional PWA Install) */}
+          {/* Zone 3: Admin + Theme + conditional PWA Install */}
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => setActiveView('admin')}
+              aria-label="Abrir Painel Administrativo Google Drive"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-extrabold pop-border pop-press whitespace-nowrap shrink-0 ${
+                activeView === 'admin'
+                  ? 'bg-[#FF408F] text-white'
+                  : isDriveConnected
+                    ? 'bg-[#FFE34D] text-[#111111]'
+                    : 'bg-white dark:bg-[#23232B] text-[#111111] dark:text-white'
+              }`}
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Admin</span>
+            </button>
+
             {!isInstalled && (isInstallable || isIOS) && (
               <button
                 onClick={() => {
@@ -88,9 +110,9 @@ export const TopNavBar: React.FC = () => {
       {/* Mobile Compact Navigation Strip (visible only < md, compact height) */}
       <nav
         aria-label="Navegação mobile"
-        className="md:hidden sticky top-16 z-30 flex items-center justify-around bg-[#F6FAFD] dark:bg-[#18181C] border-b-2 border-[#111111] dark:border-white/20 px-1 py-1.5 overflow-x-auto"
+        className="md:hidden sticky top-16 z-30 flex items-center justify-start gap-1 bg-[#F6FAFD] dark:bg-[#18181C] border-b-2 border-[#111111] dark:border-white/20 px-2 py-1.5 overflow-x-auto"
       >
-        {NAV_ITEMS.map((item) => {
+        {MOBILE_NAV_ITEMS.map((item) => {
           const active = activeView === item.id;
           return (
             <button

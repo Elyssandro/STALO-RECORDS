@@ -1,4 +1,5 @@
 import type { AudioSpectrumFrame, EqBands, PlaybackStatus, Track } from '../types/music';
+import { DriveAuthExpiredError, fetchAuthorizedDriveMediaUrl } from '../services/googleDriveService';
 import { renderDemoTrackUrl } from './demoSynth';
 
 type AudioEngineListener = (event: {
@@ -81,6 +82,7 @@ class StaloAudioEngine {
   private listeners = new Set<AudioEngineListener>();
   private onEndedCallback: (() => void) | null = null;
   private onMediaAction: ((action: 'next' | 'prev') => void) | null = null;
+  private onDriveAuthExpired: (() => void) | null = null;
   private spectrumBuffer: Uint8Array<ArrayBuffer> = new Uint8Array(128);
   private loadNonce = 0;
 
@@ -232,9 +234,14 @@ class StaloAudioEngine {
     this.crackleGain.gain.setTargetAtTime(target, now, 0.08);
   }
 
-  public setCallbacks(onEnded: () => void, onMediaAction: (action: 'next' | 'prev') => void) {
+  public setCallbacks(
+    onEnded: () => void,
+    onMediaAction: (action: 'next' | 'prev') => void,
+    onDriveAuthExpired?: () => void
+  ) {
     this.onEndedCallback = onEnded;
     this.onMediaAction = onMediaAction;
+    this.onDriveAuthExpired = onDriveAuthExpired ?? null;
     this.registerMediaSessionHandlers();
   }
 
@@ -319,6 +326,8 @@ class StaloAudioEngine {
       let playableUrl = track.audioUrl;
       if (!playableUrl && track.origin === 'demo-synth' && track.synthRecipe) {
         playableUrl = await renderDemoTrackUrl(track.id, track.synthRecipe);
+      } else if (!playableUrl && track.origin === 'google-drive' && track.driveFileId) {
+        playableUrl = await fetchAuthorizedDriveMediaUrl(track.driveFileId, track.mimeType);
       }
 
       if (nonce !== this.loadNonce) return;
@@ -351,6 +360,9 @@ class StaloAudioEngine {
       }
     } catch (err) {
       if (nonce !== this.loadNonce) return;
+      if (err instanceof DriveAuthExpiredError) {
+        this.onDriveAuthExpired?.();
+      }
       this.status = 'error';
       this.errorMessage =
         err instanceof Error

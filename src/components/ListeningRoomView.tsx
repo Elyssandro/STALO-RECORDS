@@ -294,7 +294,7 @@ export const ListeningRoomView: React.FC = () => {
             </p>
             {currentTrack && (
               <div className="text-xs font-mono-tabular text-white/70">
-                {currentTrack.albumTitle} · {currentTrack.genre} · {currentTrack.year}
+                {currentTrack.albumTitle} · {currentTrack.genre} · {currentTrack.year ?? '—'}
               </div>
             )}
 

@@ -11,6 +11,7 @@ import {
   Play,
   Sliders,
   Sparkles,
+  Tv,
   Volume2,
 } from 'lucide-react';
 import { staloAudioEngine } from '../audio/audioEngine';
@@ -49,9 +50,9 @@ const SECTORS: SectorWaypoint[] = [
     mapY: 86,
   },
   {
-    id: 'releases',
-    label: 'Lançamentos',
-    shortLabel: 'Lançamentos',
+    id: 'monthly',
+    label: 'Novidades & Atualizações Mensais',
+    shortLabel: 'Mensais',
     pos: [0, 1.72, 3.8],
     yaw: 0,
     pitch: -0.16,
@@ -60,13 +61,23 @@ const SECTORS: SectorWaypoint[] = [
   },
   {
     id: 'genres',
-    label: 'Estantes de Gêneros',
-    shortLabel: 'Estantes',
+    label: 'Acervo Principal & Groove',
+    shortLabel: 'Acervo',
     pos: [-4.1, 1.72, 1.8],
     yaw: 0.42,
     pitch: -0.1,
     mapX: 24,
-    mapY: 50,
+    mapY: 54,
+  },
+  {
+    id: 'sertanejo',
+    label: 'Estante Sertanejo Universitário',
+    shortLabel: 'Sertanejo',
+    pos: [-4.1, 1.72, -1.9],
+    yaw: 0.72,
+    pitch: -0.1,
+    mapX: 24,
+    mapY: 36,
   },
   {
     id: 'rare',
@@ -76,14 +87,14 @@ const SECTORS: SectorWaypoint[] = [
     yaw: -0.45,
     pitch: -0.12,
     mapX: 76,
-    mapY: 48,
+    mapY: 50,
   },
   {
-    id: 'favorites',
-    label: 'Favoritos',
-    shortLabel: 'Favoritos',
-    pos: [3.8, 1.72, -2.5],
-    yaw: -0.35,
+    id: 'flashback',
+    label: 'Estante Exclusiva Flashback',
+    shortLabel: 'Flashback',
+    pos: [3.9, 1.72, -2.5],
+    yaw: -0.42,
     pitch: -0.1,
     mapX: 74,
     mapY: 28,
@@ -102,11 +113,11 @@ const SECTORS: SectorWaypoint[] = [
     id: 'listening',
     label: 'Sala de Audição',
     shortLabel: 'Audição',
-    pos: [-4.5, 1.72, -2.6],
+    pos: [-4.5, 1.72, -4.1],
     yaw: 0.55,
     pitch: -0.12,
     mapX: 22,
-    mapY: 24,
+    mapY: 18,
   },
 ];
 
@@ -118,16 +129,20 @@ interface AABBCollider {
 }
 
 const STORE_COLLIDERS: AABBCollider[] = [
-  // Front releases podium
+  // Front monthly updates & releases podium
   { minX: -1.75, maxX: 1.75, minZ: 1.35, maxZ: 2.65 },
-  // Left shelf aisle 1 (Groove Brasileiro)
-  { minX: -7.5, maxX: -5.3, minZ: -0.6, maxZ: 3.4 },
-  // Right shelf aisle 2 (Raros & Pop Art)
-  { minX: 5.3, maxX: 7.5, minZ: -0.6, maxZ: 3.4 },
+  // Left shelf aisle 1 (Acervo Principal & Groove)
+  { minX: -7.5, maxX: -5.3, minZ: -0.1, maxZ: 3.1 },
+  // Left shelf aisle 2 (Sertanejo Universitário)
+  { minX: -7.5, maxX: -5.3, minZ: -3.5, maxZ: -0.5 },
+  // Right shelf aisle 1 (Discos Raros)
+  { minX: 5.3, maxX: 7.5, minZ: -0.2, maxZ: 3.1 },
+  // Right shelf aisle 2 (Flashback)
+  { minX: 5.3, maxX: 7.5, minZ: -4.9, maxZ: -1.9 },
   // Back counter & turntable desk
   { minX: -2.6, maxX: 2.6, minZ: -5.6, maxZ: -3.5 },
   // Listening lounge sofa
-  { minX: -7.8, maxX: -4.9, minZ: -6.2, maxZ: -4.1 },
+  { minX: -7.8, maxX: -4.9, minZ: -6.8, maxZ: -4.8 },
 ];
 
 const STORE_BOUNDS = { minX: -8.6, maxX: 8.6, minZ: -6.8, maxZ: 8.2 };
@@ -483,6 +498,40 @@ export const RecordStore3D: React.FC = () => {
     mainSign.position.set(0, 3.35, -7.95);
     scene.add(mainSign);
 
+    // Clickable STALO MTV Wall Screen Monitor (North-East Gallery Wall)
+    const mtvTex = createPopArtSignTexture(
+      'STALO MTV',
+      'VIDEOCLIPES • CLIQUE PARA ASSISTIR',
+      '#FF408F',
+      '#FFE34D',
+      '#111111',
+      maxAniso
+    );
+    const mtvMat = new THREE.MeshStandardMaterial({
+      map: mtvTex,
+      roughness: 0.25,
+      emissive: new THREE.Color(0xff408f),
+      emissiveIntensity: 0.14,
+    });
+    const mtvGeo = new THREE.BoxGeometry(3.2, 1.85, 0.18);
+    disposables.push(mtvTex, mtvMat, mtvGeo);
+    const mtvMonitor = new THREE.Mesh(mtvGeo, [
+      trimBlackMat,
+      trimBlackMat,
+      trimBlackMat,
+      trimBlackMat,
+      mtvMat,
+      trimBlackMat,
+    ]);
+    mtvMonitor.position.set(5.8, 3.1, -7.92);
+    mtvMonitor.layers.enable(CLICK_LAYER);
+    mtvMonitor.userData = {
+      type: 'open-stalo-mtv',
+      label: 'Abrir STALO MTV — Canal de Videoclipes',
+    };
+    scene.add(mtvMonitor);
+    interactiveMeshes.push(mtvMonitor);
+
     // Pop Art Wall Posters ("PLAY!", "WOW!", "GROOVE!")
     const posterSpecs = [
       { pos: [-9.58, 2.9, -2.5] as [number, number, number], rotY: Math.PI / 2, text: 'GROOVE!', sub: 'LISTENING ROOM', bg: '#A2D9F7', burst: '#FF408F' },
@@ -625,21 +674,30 @@ export const RecordStore3D: React.FC = () => {
       return group;
     };
 
-    // Place 4 Featured Record Bins
-    // 1. Center Front: Lançamentos
-    buildRecordBin(0, 2.0, 0, babyBlueMat, 'LANÇAMENTOS', 'NOVOS PRENSADOS', '#FFE34D');
-    // 2. Left Aisle: Groove Brasileiro & Pop Art
-    buildRecordBin(-6.4, 1.4, Math.PI / 2, popPinkMat, 'GROOVE & POP', 'NACIONAL • SYNTH', '#A2D9F7');
-    // 3. Right Aisle: Discos Raros
+    // Place 5 Featured Record Bins (including Monthly Updates, Sertanejo & Flashback)
+    // 1. Center Front: Atualizações Mensais & Lançamentos
+    buildRecordBin(0, 2.0, 0, babyBlueMat, 'ATUALIZAÇÕES', 'NOVIDADES MENSAIS', '#FFE34D');
+    // 2. Left Front Aisle: Acervo Principal & Groove
+    buildRecordBin(-6.4, 1.5, Math.PI / 2, whiteMat, 'ACERVO & POP', 'PRINCIPAL • SYNTH', '#A2D9F7');
+    // 3. Left Back Aisle: Exclusive Sertanejo Universitário Shelf
+    buildRecordBin(-6.4, -2.0, Math.PI / 2, popPinkMat, 'SERTANEJO', 'UNIVERSITÁRIO', '#FFE34D');
+    // 4. Right Front Aisle: Discos Raros
     buildRecordBin(6.4, 1.4, -Math.PI / 2, yellowMat, 'DISCOS RAROS', 'EDIÇÕES LIMITADAS', '#FF408F');
-    // 4. Right Back: Favoritos & Coleções
-    buildRecordBin(6.4, -3.4, -Math.PI / 2, whiteMat, 'FAVORITOS', 'CURADORIA STALO', '#A2D9F7');
+    // 5. Right Back Aisle: Exclusive Flashback Shelf
+    buildRecordBin(6.4, -3.4, -Math.PI / 2, babyBlueMat, 'FLASHBACK', 'CLÁSSICOS ETERNOS', '#FFE34D');
 
-    // InstancedMesh for 160 decorative vinyl sleeve spines filling the crates (high performance!)
+    // InstancedMesh for decorative vinyl sleeve spines filling the 5 crates
     const spineGeo = new THREE.BoxGeometry(0.032, 0.62, 0.62);
     const spineMat = new THREE.MeshStandardMaterial({ roughness: 0.48, metalness: 0.06 });
     disposables.push(spineGeo, spineMat);
-    const spineCount = 144;
+    const binLocations = [
+      { x: 0, z: 2.0, rotY: 0 },
+      { x: -6.4, z: 1.5, rotY: Math.PI / 2 },
+      { x: -6.4, z: -2.0, rotY: Math.PI / 2 },
+      { x: 6.4, z: 1.4, rotY: -Math.PI / 2 },
+      { x: 6.4, z: -3.4, rotY: -Math.PI / 2 },
+    ];
+    const spineCount = binLocations.length * 36;
     const spineInst = new THREE.InstancedMesh(spineGeo, spineMat, spineCount);
     const dummy = new THREE.Object3D();
     const paletteColors = [
@@ -650,12 +708,6 @@ export const RecordStore3D: React.FC = () => {
       new THREE.Color('#FFFFFF'),
     ];
     let idx = 0;
-    const binLocations = [
-      { x: 0, z: 2.0, rotY: 0 },
-      { x: -6.4, z: 1.4, rotY: Math.PI / 2 },
-      { x: 6.4, z: 1.4, rotY: -Math.PI / 2 },
-      { x: 6.4, z: -3.4, rotY: -Math.PI / 2 },
-    ];
     for (const bin of binLocations) {
       for (let i = 0; i < 36; i++) {
         const localX = -1.2 + (i % 18) * 0.14;
@@ -679,32 +731,57 @@ export const RecordStore3D: React.FC = () => {
     spineInst.computeBoundingSphere();
     scene.add(spineInst);
 
-    // Place Interactive Selectable Featured Albums from real catalog onto shelves!
+    // Distribute Interactive Selectable Albums onto matching Pop Art shelves
     const sleeveGeo = new THREE.BoxGeometry(0.76, 0.76, 0.045);
     disposables.push(sleeveGeo);
     const texLoader = new THREE.TextureLoader();
 
-    const albumSlots: Array<{ pos: [number, number, number]; rotY: number }> = [
-      // Center Releases Podium (front facing)
-      { pos: [-0.88, 1.54, 2.38], rotY: 0 },
-      { pos: [0.0, 1.54, 2.38], rotY: 0 },
-      { pos: [0.88, 1.54, 2.38], rotY: 0 },
-      // Left Shelf (Groove & Pop)
-      { pos: [-5.92, 1.54, 0.55], rotY: Math.PI / 2 },
-      { pos: [-5.92, 1.54, 1.45], rotY: Math.PI / 2 },
-      { pos: [-5.92, 1.54, 2.35], rotY: Math.PI / 2 },
-      // Right Shelf (Discos Raros)
-      { pos: [5.92, 1.54, 0.85], rotY: -Math.PI / 2 },
-      { pos: [5.92, 1.54, 1.95], rotY: -Math.PI / 2 },
-      // Back-Right Shelf (Favoritos & Curadoria)
-      { pos: [5.92, 1.54, -4.15], rotY: -Math.PI / 2 },
-      { pos: [5.92, 1.54, -3.35], rotY: -Math.PI / 2 },
-      { pos: [5.92, 1.54, -2.55], rotY: -Math.PI / 2 },
+    const albumSlots: Array<{
+      pos: [number, number, number];
+      rotY: number;
+      preferredCategory?: 'monthly' | 'main' | 'sertanejo' | 'rare' | 'flashback';
+    }> = [
+      // Center Front Podium (Atualizações Mensais / Lançamentos)
+      { pos: [-0.88, 1.54, 2.38], rotY: 0, preferredCategory: 'monthly' },
+      { pos: [0.0, 1.54, 2.38], rotY: 0, preferredCategory: 'monthly' },
+      { pos: [0.88, 1.54, 2.38], rotY: 0, preferredCategory: 'monthly' },
+      // Left Front Shelf (Acervo Principal & Groove)
+      { pos: [-5.92, 1.54, 0.65], rotY: Math.PI / 2, preferredCategory: 'main' },
+      { pos: [-5.92, 1.54, 1.55], rotY: Math.PI / 2, preferredCategory: 'main' },
+      { pos: [-5.92, 1.54, 2.45], rotY: Math.PI / 2, preferredCategory: 'main' },
+      // Left Back Shelf (Sertanejo Universitário)
+      { pos: [-5.92, 1.54, -2.75], rotY: Math.PI / 2, preferredCategory: 'sertanejo' },
+      { pos: [-5.92, 1.54, -1.95], rotY: Math.PI / 2, preferredCategory: 'sertanejo' },
+      { pos: [-5.92, 1.54, -1.15], rotY: Math.PI / 2, preferredCategory: 'sertanejo' },
+      // Right Front Shelf (Discos Raros)
+      { pos: [5.92, 1.54, 0.85], rotY: -Math.PI / 2, preferredCategory: 'rare' },
+      { pos: [5.92, 1.54, 1.95], rotY: -Math.PI / 2, preferredCategory: 'rare' },
+      // Right Back Shelf (Flashback)
+      { pos: [5.92, 1.54, -4.15], rotY: -Math.PI / 2, preferredCategory: 'flashback' },
+      { pos: [5.92, 1.54, -3.35], rotY: -Math.PI / 2, preferredCategory: 'flashback' },
+      { pos: [5.92, 1.54, -2.55], rotY: -Math.PI / 2, preferredCategory: 'flashback' },
     ];
 
     const srcAlbums = stateRef.current.albums;
+    const buckets: Record<string, Album[]> = {
+      monthly: srcAlbums.filter((a) => a.isMonthlyUpdate || a.shelfCategory === 'Atualizações Mensais' || a.isNewRelease),
+      main: srcAlbums.filter((a) => a.shelfCategory === 'Acervo Principal' || a.shelfCategory === 'Groove Brasileiro' || a.shelfCategory === 'Pop Art & Synth'),
+      sertanejo: srcAlbums.filter((a) => a.shelfCategory === 'Sertanejo Universitário'),
+      rare: srcAlbums.filter((a) => a.isRare),
+      flashback: srcAlbums.filter((a) => a.shelfCategory === 'Flashback'),
+    };
+    const bucketCursor: Record<string, number> = { monthly: 0, main: 0, sertanejo: 0, rare: 0, flashback: 0 };
+
     albumSlots.forEach((slot, i) => {
-      const album: Album | undefined = srcAlbums[i % Math.max(1, srcAlbums.length)];
+      const cat = slot.preferredCategory || 'main';
+      const list = buckets[cat];
+      let album: Album | undefined;
+      if (list && list.length > 0 && bucketCursor[cat] < list.length) {
+        album = list[bucketCursor[cat]++];
+      } else if (cat !== 'sertanejo' && cat !== 'flashback') {
+        // Fill general shelves from visible catalog; leave exclusive Drive shelves clean until authorized
+        album = srcAlbums[i % Math.max(1, srcAlbums.length)];
+      }
       if (!album) return;
       const coverMat = new THREE.MeshStandardMaterial({
         color: 0xffffff,
@@ -839,7 +916,7 @@ export const RecordStore3D: React.FC = () => {
 
     // Listening Room Lounge Area (North-West Corner — Composite Sofa + Coffee Table + Portal Trigger)
     const loungeGroup = new THREE.Group();
-    loungeGroup.position.set(-6.3, 0, -5.2);
+    loungeGroup.position.set(-6.3, 0, -5.8);
     loungeGroup.rotation.y = 0.45;
     scene.add(loungeGroup);
 
@@ -1015,6 +1092,8 @@ export const RecordStore3D: React.FC = () => {
         stateRef.current.setActiveView('turntable');
       } else if (obj.userData.type === 'open-listening-room') {
         stateRef.current.setActiveView('listening-room');
+      } else if (obj.userData.type === 'open-stalo-mtv') {
+        stateRef.current.setActiveView('stalo-mtv');
       }
     };
 
@@ -1464,6 +1543,14 @@ export const RecordStore3D: React.FC = () => {
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 Sala Audição
+              </button>
+
+              <button
+                onClick={() => setActiveView('stalo-mtv')}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold bg-[#FFE34D] text-[#111111] pop-border hover:brightness-105 whitespace-nowrap shrink-0"
+              >
+                <Tv className="h-3.5 w-3.5" />
+                STALO MTV
               </button>
 
               <button

@@ -2,21 +2,221 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { staloAudioEngine } from '../audio/audioEngine';
 import { DEMO_ALBUMS } from '../data/demoCatalog';
+import {
+  clearDriveAccessToken,
+  getDriveAccessToken,
+  initGoogleDriveAuth,
+  signInWithGoogleDrive,
+  signOutGoogleDrive,
+  type GoogleDriveUserProfile,
+} from '../services/googleAuth';
+import {
+  clearDriveMediaCache,
+  detectDuplicatesAcrossCollections,
+  DriveAuthExpiredError,
+  extractDriveFolderId,
+  syncDriveCollection,
+} from '../services/googleDriveService';
 import type {
   Album,
   AppView,
+  DriveAccessError,
+  DriveCollectionAvailability,
+  DriveCollectionConfig,
+  DriveCollectionMediaKind,
+  DriveDuplicateGroup,
+  DriveSyncProgress,
   EqBands,
   GraphicsQuality,
   ListeningRoomMode,
+  OriginScope,
   PlaybackHistoryEntry,
   PlaybackStatus,
   Playlist,
   RepeatMode,
+  ShelfCategory,
   StoreSectorId,
   Track,
   TurntableColor,
   UserPreferences,
+  VideoClip,
 } from '../types/music';
+
+export const INITIAL_DRIVE_COLLECTIONS: DriveCollectionConfig[] = [
+  {
+    id: 'drv-col-main',
+    name: 'Acervo principal',
+    folderUrl: 'https://drive.google.com/drive/folders/1htduKAvqSeyBs-mldsdqOBZ6QKrEykf8',
+    folderId: '1htduKAvqSeyBs-mldsdqOBZ6QKrEykf8',
+    mediaKind: 'audio',
+    targetShelf: 'Acervo Principal',
+    defaultGenre: 'Acervo Principal',
+    originScope: 'Internacional',
+    accentColor: '#A2D9F7',
+    isPublic: false,
+    playbackAuthorized: false,
+    licenseNote: 'Catálogo privado por padrão. Autorize a reprodução somente conforme licenças aplicáveis.',
+    autoSyncEnabled: false,
+    autoSyncIntervalMinutes: 30,
+    availability: 'not-synced',
+    lastSyncedAt: null,
+    lastSyncSummary: null,
+    lastError: null,
+  },
+  {
+    id: 'drv-col-monthly',
+    name: 'Atualizações mensais',
+    folderUrl: 'https://drive.google.com/drive/folders/1UFdfafiFTi-I7b3n69g7fj_jebw5xdX6',
+    folderId: '1UFdfafiFTi-I7b3n69g7fj_jebw5xdX6',
+    mediaKind: 'audio',
+    targetShelf: 'Atualizações Mensais',
+    defaultGenre: 'Atualizações Mensais',
+    originScope: 'Nacional',
+    accentColor: '#FFE34D',
+    isPublic: false,
+    playbackAuthorized: false,
+    licenseNote: 'Lançamentos e pacotes mensais privados até autorização expressa no painel administrativo.',
+    autoSyncEnabled: false,
+    autoSyncIntervalMinutes: 60,
+    availability: 'not-synced',
+    lastSyncedAt: null,
+    lastSyncSummary: null,
+    lastError: null,
+  },
+  {
+    id: 'drv-col-videos',
+    name: 'Videoclipes',
+    folderUrl: 'https://drive.google.com/drive/folders/1sfomQH7IyUc1kmv8pIlEIxaW8KWY22OL',
+    folderId: '1sfomQH7IyUc1kmv8pIlEIxaW8KWY22OL',
+    mediaKind: 'video',
+    targetShelf: 'STALO MTV',
+    defaultGenre: 'Videoclipes',
+    originScope: 'Internacional',
+    accentColor: '#FF408F',
+    isPublic: false,
+    playbackAuthorized: false,
+    licenseNote: 'Acervo audiovisual STALO MTV mantido privado por padrão até autorização de exibição.',
+    autoSyncEnabled: false,
+    autoSyncIntervalMinutes: 60,
+    availability: 'not-synced',
+    lastSyncedAt: null,
+    lastSyncSummary: null,
+    lastError: null,
+  },
+  {
+    id: 'drv-col-sertanejo',
+    name: 'Sertanejo universitário',
+    folderUrl: 'https://drive.google.com/drive/folders/1BP_GIXLX68Dj985rsmnkYJ63znMrYQYE',
+    folderId: '1BP_GIXLX68Dj985rsmnkYJ63znMrYQYE',
+    mediaKind: 'audio',
+    targetShelf: 'Sertanejo Universitário',
+    defaultGenre: 'Sertanejo Universitário',
+    originScope: 'Nacional',
+    accentColor: '#FF408F',
+    isPublic: false,
+    playbackAuthorized: false,
+    licenseNote: 'Estante exclusiva Sertanejo Universitário — privada por padrão até liberação autorizada.',
+    autoSyncEnabled: false,
+    autoSyncIntervalMinutes: 60,
+    availability: 'not-synced',
+    lastSyncedAt: null,
+    lastSyncSummary: null,
+    lastError: null,
+  },
+  {
+    id: 'drv-col-flashback',
+    name: 'Flashback',
+    folderUrl: 'https://drive.google.com/drive/folders/1yFGy-8vFzeJ9_yItBpi0JH6ZB_frkzLT',
+    folderId: '1yFGy-8vFzeJ9_yItBpi0JH6ZB_frkzLT',
+    mediaKind: 'audio',
+    targetShelf: 'Flashback',
+    defaultGenre: 'Flashback',
+    originScope: 'Internacional',
+    accentColor: '#A2D9F7',
+    isPublic: false,
+    playbackAuthorized: false,
+    licenseNote: 'Estante exclusiva Flashback — privada por padrão até liberação autorizada.',
+    autoSyncEnabled: false,
+    autoSyncIntervalMinutes: 60,
+    availability: 'not-synced',
+    lastSyncedAt: null,
+    lastSyncSummary: null,
+    lastError: null,
+  },
+];
+
+const IDLE_SYNC_PROGRESS: DriveSyncProgress = {
+  active: false,
+  collectionId: null,
+  collectionName: null,
+  phase: 'done',
+  foldersScanned: 0,
+  filesProcessed: 0,
+  audioFound: 0,
+  videoFound: 0,
+  currentPath: '',
+};
+
+let activeSyncAbortController: AbortController | null = null;
+let authUnsubscribe: (() => void) | null = null;
+
+function computeVisibleAlbums(
+  baseAlbums: Album[],
+  driveAlbums: Album[],
+  driveCollections: DriveCollectionConfig[]
+): Album[] {
+  const authorizedIds = new Set(
+    driveCollections.filter((c) => c.playbackAuthorized).map((c) => c.id)
+  );
+  const visibleDriveAlbums = driveAlbums.filter(
+    (alb) => alb.driveCollectionId && authorizedIds.has(alb.driveCollectionId)
+  );
+  return [...visibleDriveAlbums, ...baseAlbums];
+}
+
+function mergeDefaultCollections(persisted: DriveCollectionConfig[] | undefined): DriveCollectionConfig[] {
+  if (!persisted || persisted.length === 0) return INITIAL_DRIVE_COLLECTIONS;
+
+  const byId = new Map(persisted.map((c) => [c.id, c]));
+  const result: DriveCollectionConfig[] = [];
+
+  // Ensure all 5 required collections always exist, preserving user edits to privacy/auto-sync
+  for (const def of INITIAL_DRIVE_COLLECTIONS) {
+    const existing = byId.get(def.id);
+    if (existing) {
+      result.push({
+        ...def,
+        ...existing,
+        // Never rehydrate stale syncing status or fake counts before real session sync
+        availability: existing.availability === 'syncing' ? 'not-synced' : existing.availability,
+      });
+      byId.delete(def.id);
+    } else {
+      result.push(def);
+    }
+  }
+
+  // Append any custom user-registered folders
+  for (const custom of byId.values()) {
+    result.push({
+      ...custom,
+      availability: custom.availability === 'syncing' ? 'not-synced' : custom.availability,
+    });
+  }
+
+  return result;
+}
+
+export interface AddDriveCollectionInput {
+  name: string;
+  folderUrlOrId: string;
+  mediaKind: DriveCollectionMediaKind;
+  targetShelf: ShelfCategory;
+  defaultGenre: string;
+  originScope: OriginScope;
+  accentColor?: string;
+  licenseNote?: string;
+}
 
 interface StaloState {
   // Navigation & View
@@ -25,11 +225,24 @@ interface StaloState {
   webglUnavailable: boolean;
   cameraPreset: 'first-person' | 'overview';
 
-  // Catalog (Demo + session local imports)
+  // Catalog (base Demo + local uploads + visible authorized Drive albums)
+  baseAlbums: Album[];
   albums: Album[];
   inspectedAlbumId: string | null;
   inspectorFlipped: boolean;
   inspectorVinylOut: boolean;
+
+  // Google Drive Auth & Multi-Collection Management
+  driveUser: GoogleDriveUserProfile | null;
+  isDriveConnected: boolean;
+  isCheckingDriveAuth: boolean;
+  driveAuthError: string | null;
+  driveCollections: DriveCollectionConfig[];
+  driveAlbums: Album[];
+  driveVideos: VideoClip[];
+  driveErrors: DriveAccessError[];
+  driveDuplicates: DriveDuplicateGroup[];
+  driveSyncProgress: DriveSyncProgress;
 
   // Player & Queue
   currentTrackId: string | null;
@@ -64,6 +277,19 @@ interface StaloState {
   closeInspector: () => void;
   setInspectorFlipped: (flipped: boolean) => void;
   setInspectorVinylOut: (out: boolean) => void;
+
+  // Google Drive Actions
+  initDriveAuthListener: () => void;
+  connectGoogleDrive: () => Promise<boolean>;
+  disconnectGoogleDrive: () => Promise<void>;
+  handleDriveSessionExpired: () => void;
+  addDriveCollection: (input: AddDriveCollectionInput) => { ok: boolean; error?: string; collection?: DriveCollectionConfig };
+  removeDriveCollection: (collectionId: string) => void;
+  updateDriveCollection: (collectionId: string, patch: Partial<DriveCollectionConfig>) => void;
+  syncSingleDriveCollection: (collectionId: string) => Promise<{ ok: boolean; error?: string }>;
+  syncAllDriveCollections: () => Promise<void>;
+  cancelDriveSync: () => void;
+  clearDriveErrors: () => void;
 
   playTrack: (trackId: string, customQueue?: string[], radioLabel?: string | null) => Promise<void>;
   playAlbum: (albumId: string, startTrackIndex?: number) => Promise<void>;
@@ -182,10 +408,22 @@ export const useStaloStore = create<StaloState>()(
       webglUnavailable: false,
       cameraPreset: 'first-person',
 
+      baseAlbums: DEMO_ALBUMS,
       albums: DEMO_ALBUMS,
       inspectedAlbumId: null,
       inspectorFlipped: false,
       inspectorVinylOut: false,
+
+      driveUser: null,
+      isDriveConnected: false,
+      isCheckingDriveAuth: false,
+      driveAuthError: null,
+      driveCollections: INITIAL_DRIVE_COLLECTIONS,
+      driveAlbums: [],
+      driveVideos: [],
+      driveErrors: [],
+      driveDuplicates: [],
+      driveSyncProgress: IDLE_SYNC_PROGRESS,
 
       currentTrackId: null,
       queue: [],
@@ -208,7 +446,7 @@ export const useStaloStore = create<StaloState>()(
         'trk-dr-1': 3,
         'trk-na-1': 2,
       },
-      recentSearches: ['Synthwave', 'Bossa', 'Raros'],
+      recentSearches: ['Synthwave', 'Bossa', 'Flashback', 'Sertanejo'],
 
       preferences: DEFAULT_PREFERENCES,
 
@@ -238,16 +476,412 @@ export const useStaloStore = create<StaloState>()(
       setInspectorFlipped: (flipped) => set({ inspectorFlipped: flipped }),
       setInspectorVinylOut: (out) => set({ inspectorVinylOut: out }),
 
+      // --- Google Drive Auth & Multi-Collection Management ---
+      initDriveAuthListener: () => {
+        if (authUnsubscribe) return;
+        set({ isCheckingDriveAuth: true });
+        authUnsubscribe = initGoogleDriveAuth(
+          (profile) => {
+            set({
+              driveUser: profile,
+              isDriveConnected: true,
+              isCheckingDriveAuth: false,
+              driveAuthError: null,
+            });
+          },
+          () => {
+            set({
+              driveUser: null,
+              isDriveConnected: false,
+              isCheckingDriveAuth: false,
+            });
+          }
+        );
+      },
+
+      connectGoogleDrive: async () => {
+        set({ driveAuthError: null, isCheckingDriveAuth: true });
+        try {
+          const { profile } = await signInWithGoogleDrive();
+          set({
+            driveUser: profile,
+            isDriveConnected: true,
+            isCheckingDriveAuth: false,
+            driveAuthError: null,
+          });
+          return true;
+        } catch (err) {
+          const message =
+            err instanceof Error
+              ? err.message
+              : 'Não foi possível concluir o login com o Google Drive.';
+          set({
+            isDriveConnected: false,
+            isCheckingDriveAuth: false,
+            driveAuthError: message,
+          });
+          return false;
+        }
+      },
+
+      disconnectGoogleDrive: async () => {
+        if (activeSyncAbortController) {
+          activeSyncAbortController.abort();
+          activeSyncAbortController = null;
+        }
+        clearDriveMediaCache();
+        await signOutGoogleDrive();
+
+        const currentTrack = findTrackById(get().albums, get().currentTrackId);
+        if (currentTrack?.origin === 'google-drive') {
+          staloAudioEngine.pause();
+        }
+
+        set({
+          driveUser: null,
+          isDriveConnected: false,
+          driveAuthError: null,
+          driveSyncProgress: IDLE_SYNC_PROGRESS,
+        });
+      },
+
+      handleDriveSessionExpired: () => {
+        clearDriveAccessToken();
+        set({
+          isDriveConnected: false,
+          driveAuthError: 'Sessão do Google Drive expirada (401). Conecte novamente sua conta Google.',
+        });
+      },
+
+      addDriveCollection: (input) => {
+        const name = input.name.trim();
+        if (!name) {
+          return { ok: false, error: 'Informe um nome para a coleção.' };
+        }
+        const folderId = extractDriveFolderId(input.folderUrlOrId);
+        if (!folderId) {
+          return {
+            ok: false,
+            error: 'URL ou ID de pasta do Google Drive inválido. Cole o link completo /drive/folders/... ou o ID da pasta.',
+          };
+        }
+
+        const existing = get().driveCollections.find((c) => c.folderId === folderId);
+        if (existing) {
+          return {
+            ok: false,
+            error: `Esta pasta já está cadastrada na coleção "${existing.name}".`,
+          };
+        }
+
+        const normalizedUrl = input.folderUrlOrId.trim().startsWith('http')
+          ? input.folderUrlOrId.trim()
+          : `https://drive.google.com/drive/folders/${folderId}`;
+
+        const newCol: DriveCollectionConfig = {
+          id: `drv-col-custom-${Date.now()}`,
+          name,
+          folderUrl: normalizedUrl,
+          folderId,
+          mediaKind: input.mediaKind,
+          targetShelf: input.targetShelf,
+          defaultGenre: input.defaultGenre.trim() || name,
+          originScope: input.originScope,
+          accentColor: input.accentColor || '#A2D9F7',
+          isPublic: false,
+          playbackAuthorized: false,
+          licenseNote:
+            input.licenseNote?.trim() ||
+            'Pasta cadastrada manualmente — privada por padrão até liberação autorizada.',
+          autoSyncEnabled: false,
+          autoSyncIntervalMinutes: 60,
+          availability: 'not-synced',
+          lastSyncedAt: null,
+          lastSyncSummary: null,
+          lastError: null,
+        };
+
+        set((s) => ({
+          driveCollections: [...s.driveCollections, newCol],
+        }));
+
+        return { ok: true, collection: newCol };
+      },
+
+      removeDriveCollection: (collectionId) => {
+        set((s) => {
+          const nextCollections = s.driveCollections.filter((c) => c.id !== collectionId);
+          const nextDriveAlbums = s.driveAlbums.filter((a) => a.driveCollectionId !== collectionId);
+          const nextDriveVideos = s.driveVideos.filter((v) => v.driveCollectionId !== collectionId);
+          const nextErrors = s.driveErrors.filter((e) => e.collectionId !== collectionId);
+          const nextDuplicates = detectDuplicatesAcrossCollections(
+            nextDriveAlbums,
+            nextDriveVideos,
+            nextCollections
+          );
+          return {
+            driveCollections: nextCollections,
+            driveAlbums: nextDriveAlbums,
+            driveVideos: nextDriveVideos,
+            driveErrors: nextErrors,
+            driveDuplicates: nextDuplicates,
+            albums: computeVisibleAlbums(s.baseAlbums, nextDriveAlbums, nextCollections),
+          };
+        });
+      },
+
+      updateDriveCollection: (collectionId, patch) => {
+        set((s) => {
+          const nextCollections = s.driveCollections.map((c) =>
+            c.id === collectionId ? { ...c, ...patch } : c
+          );
+
+          // Propagate updated licenseNote / genre / shelf to already synced albums of this collection
+          const updatedCol = nextCollections.find((c) => c.id === collectionId);
+          const nextDriveAlbums = updatedCol
+            ? s.driveAlbums.map((alb) =>
+                alb.driveCollectionId === collectionId
+                  ? {
+                      ...alb,
+                      shelfCategory: updatedCol.targetShelf,
+                      licenseNote: updatedCol.licenseNote,
+                      accentColor: updatedCol.accentColor,
+                    }
+                  : alb
+              )
+            : s.driveAlbums;
+
+          // If playback was revoked while playing a track from this collection, pause immediately
+          if (patch.playbackAuthorized === false) {
+            const playingTrack = findTrackById(s.albums, s.currentTrackId);
+            if (playingTrack?.driveCollectionId === collectionId) {
+              staloAudioEngine.pause();
+            }
+          }
+
+          return {
+            driveCollections: nextCollections,
+            driveAlbums: nextDriveAlbums,
+            albums: computeVisibleAlbums(s.baseAlbums, nextDriveAlbums, nextCollections),
+          };
+        });
+      },
+
+      syncSingleDriveCollection: async (collectionId) => {
+        const state = get();
+        const collection = state.driveCollections.find((c) => c.id === collectionId);
+        if (!collection) return { ok: false, error: 'Coleção não encontrada.' };
+
+        if (!getDriveAccessToken()) {
+          set({
+            isDriveConnected: false,
+            driveAuthError: 'Conecte sua conta Google antes de sincronizar coleções.',
+          });
+          return { ok: false, error: 'Conta Google não autenticada.' };
+        }
+
+        if (activeSyncAbortController) {
+          activeSyncAbortController.abort();
+        }
+        const controller = new AbortController();
+        activeSyncAbortController = controller;
+
+        set((s) => ({
+          driveCollections: s.driveCollections.map((c) =>
+            c.id === collectionId ? { ...c, availability: 'syncing', lastError: null } : c
+          ),
+          driveSyncProgress: {
+            active: true,
+            collectionId: collection.id,
+            collectionName: collection.name,
+            phase: 'listing',
+            foldersScanned: 0,
+            filesProcessed: 0,
+            audioFound: 0,
+            videoFound: 0,
+            currentPath: collection.name,
+          },
+        }));
+
+        try {
+          const result = await syncDriveCollection(
+            collection,
+            (progress) => {
+              set({ driveSyncProgress: progress });
+            },
+            controller.signal
+          );
+
+          const wasAborted = controller.signal.aborted;
+          const totalItems = result.summary.audioCount + result.summary.videoCount;
+          const availability: DriveCollectionAvailability =
+            result.errors.length > 0 && totalItems === 0
+              ? 'access-error'
+              : result.errors.length > 0
+                ? 'partial-error'
+                : totalItems === 0
+                  ? 'empty'
+                  : 'available';
+
+          const lastError =
+            result.errors.length > 0
+              ? result.errors[0].message
+              : null;
+
+          set((s) => {
+            const nextCollections = s.driveCollections.map((c) =>
+              c.id === collectionId
+                ? {
+                    ...c,
+                    availability,
+                    lastSyncedAt: new Date().toISOString(),
+                    lastSyncSummary: result.summary,
+                    lastError,
+                  }
+                : c
+            );
+
+            const otherDriveAlbums = s.driveAlbums.filter((a) => a.driveCollectionId !== collectionId);
+            const nextDriveAlbums = [...result.albums, ...otherDriveAlbums];
+
+            const otherDriveVideos = s.driveVideos.filter((v) => v.driveCollectionId !== collectionId);
+            const nextDriveVideos = [...result.videos, ...otherDriveVideos];
+
+            const otherErrors = s.driveErrors.filter((e) => e.collectionId !== collectionId);
+            const nextErrors = [...result.errors, ...otherErrors].slice(0, 150);
+
+            const nextDuplicates = detectDuplicatesAcrossCollections(
+              nextDriveAlbums,
+              nextDriveVideos,
+              nextCollections
+            );
+
+            return {
+              driveCollections: nextCollections,
+              driveAlbums: nextDriveAlbums,
+              driveVideos: nextDriveVideos,
+              driveErrors: nextErrors,
+              driveDuplicates: nextDuplicates,
+              albums: computeVisibleAlbums(s.baseAlbums, nextDriveAlbums, nextCollections),
+              driveSyncProgress: {
+                active: false,
+                collectionId: collection.id,
+                collectionName: collection.name,
+                phase: wasAborted ? 'paused' : 'done',
+                foldersScanned: result.summary.foldersScanned,
+                filesProcessed:
+                  result.summary.audioCount + result.summary.videoCount + result.summary.skippedCount,
+                audioFound: result.summary.audioCount,
+                videoFound: result.summary.videoCount,
+                currentPath: wasAborted ? 'Sincronização pausada pelo administrador.' : 'Concluído.',
+              },
+            };
+          });
+
+          if (activeSyncAbortController === controller) {
+            activeSyncAbortController = null;
+          }
+
+          return { ok: true };
+        } catch (err) {
+          if (activeSyncAbortController === controller) {
+            activeSyncAbortController = null;
+          }
+
+          if (err instanceof DriveAuthExpiredError) {
+            get().handleDriveSessionExpired();
+          }
+
+          const message =
+            err instanceof Error ? err.message : 'Erro desconhecido ao sincronizar pasta do Google Drive.';
+
+          const accessErr: DriveAccessError = {
+            id: `err-sync-${Date.now()}-${collectionId}`,
+            collectionId,
+            collectionName: collection.name,
+            folderOrFileId: collection.folderId,
+            itemName: collection.name,
+            httpStatus: err instanceof DriveAuthExpiredError ? 401 : undefined,
+            message,
+            timestamp: new Date().toISOString(),
+          };
+
+          set((s) => ({
+            driveCollections: s.driveCollections.map((c) =>
+              c.id === collectionId
+                ? {
+                    ...c,
+                    availability: 'access-error',
+                    lastError: message,
+                  }
+                : c
+            ),
+            driveErrors: [accessErr, ...s.driveErrors.filter((e) => e.collectionId !== collectionId)].slice(
+              0,
+              150
+            ),
+            driveSyncProgress: {
+              ...IDLE_SYNC_PROGRESS,
+              phase: 'error',
+              collectionId,
+              collectionName: collection.name,
+              currentPath: message,
+            },
+          }));
+
+          return { ok: false, error: message };
+        }
+      },
+
+      syncAllDriveCollections: async () => {
+        const cols = get().driveCollections;
+        for (const col of cols) {
+          if (!getDriveAccessToken()) break;
+          await get().syncSingleDriveCollection(col.id);
+          if (get().driveSyncProgress.phase === 'paused') break;
+        }
+      },
+
+      cancelDriveSync: () => {
+        if (activeSyncAbortController) {
+          activeSyncAbortController.abort();
+          activeSyncAbortController = null;
+        }
+        set((s) => ({
+          driveSyncProgress: {
+            ...s.driveSyncProgress,
+            active: false,
+            phase: 'paused',
+            currentPath: 'Sincronização pausada pelo administrador.',
+          },
+        }));
+      },
+
+      clearDriveErrors: () => set({ driveErrors: [] }),
+
       playTrack: async (trackId, customQueue, radioLabel = null) => {
         const state = get();
         const track = findTrackById(state.albums, trackId);
         if (!track) return;
 
-        const nextQueue = customQueue && customQueue.length > 0
-          ? customQueue
-          : state.queue.includes(trackId)
-            ? state.queue
-            : (findAlbumById(state.albums, track.albumId)?.tracks.map((t) => t.id) ?? [trackId]);
+        // Enforce authorization guard for Google Drive tracks
+        if (track.origin === 'google-drive' && track.driveCollectionId) {
+          const col = state.driveCollections.find((c) => c.id === track.driveCollectionId);
+          if (!col?.playbackAuthorized) {
+            set({
+              playbackError:
+                'Reprodução bloqueada: autorize esta coleção no Painel Administrativo antes de tocar.',
+            });
+            return;
+          }
+        }
+
+        const nextQueue =
+          customQueue && customQueue.length > 0
+            ? customQueue
+            : state.queue.includes(trackId)
+              ? state.queue
+              : (findAlbumById(state.albums, track.albumId)?.tracks.map((t) => t.id) ?? [trackId]);
 
         const nextIndex = Math.max(0, nextQueue.indexOf(trackId));
 
@@ -442,9 +1076,13 @@ export const useStaloStore = create<StaloState>()(
       clearRecentSearches: () => set({ recentSearches: [] }),
 
       addImportedAlbum: (album) =>
-        set((s) => ({
-          albums: [album, ...s.albums],
-        })),
+        set((s) => {
+          const nextBase = [album, ...s.baseAlbums];
+          return {
+            baseAlbums: nextBase,
+            albums: computeVisibleAlbums(nextBase, s.driveAlbums, s.driveCollections),
+          };
+        }),
 
       toggleTheme: () => {
         const next = get().preferences.theme === 'light' ? 'dark' : 'light';
@@ -513,7 +1151,7 @@ export const useStaloStore = create<StaloState>()(
         }),
     }),
     {
-      name: 'stalo-records-state-v1',
+      name: 'stalo-records-state-v2',
       partialize: (state) => ({
         favoriteTrackIds: state.favoriteTrackIds,
         favoriteAlbumIds: state.favoriteAlbumIds,
@@ -522,7 +1160,23 @@ export const useStaloStore = create<StaloState>()(
         playCounts: state.playCounts,
         recentSearches: state.recentSearches,
         preferences: state.preferences,
+        // Persist collection registry & privacy toggles (strictly NEVER OAuth tokens or raw private files)
+        driveCollections: state.driveCollections.map((c) => ({
+          ...c,
+          availability: c.availability === 'syncing' ? 'not-synced' : c.availability,
+        })),
       }),
+      merge: (persistedState, currentState) => {
+        const p = (persistedState || {}) as Partial<StaloState>;
+        const mergedCollections = mergeDefaultCollections(p.driveCollections);
+        return {
+          ...currentState,
+          ...p,
+          driveCollections: mergedCollections,
+          baseAlbums: currentState.baseAlbums,
+          albums: computeVisibleAlbums(currentState.baseAlbums, [], mergedCollections),
+        };
+      },
     }
   )
 );
@@ -539,6 +1193,9 @@ staloAudioEngine.setCallbacks(
   (action) => {
     if (action === 'next') void useStaloStore.getState().nextTrack();
     else void useStaloStore.getState().prevTrack();
+  },
+  () => {
+    useStaloStore.getState().handleDriveSessionExpired();
   }
 );
 

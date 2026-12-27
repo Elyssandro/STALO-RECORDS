@@ -79,7 +79,7 @@ export const VinylInspectorModal: React.FC = () => {
             <div className="flex items-center justify-between gap-4 px-5 py-3.5 bg-[#A2D9F7] dark:bg-[#1E222E] border-b-2 border-[#111111] dark:border-white/20">
               <div className="min-w-0">
                 <div className="text-xs font-mono-tabular font-bold text-[#111111]/75 dark:text-[#A2D9F7]">
-                  {album.catalogCode} · {album.shelfCategory} · {album.year}
+                  {album.catalogCode} · {album.shelfCategory} · {album.year ?? '—'}
                 </div>
                 <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#111111] dark:text-white truncate">
                   {album.title}
