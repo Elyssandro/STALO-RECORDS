@@ -4,6 +4,7 @@
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { checkNeonHealth, pool } from '../src/db/neonDb.js';
+import { runIdempotentMigrations } from '../src/db/neonMigrator.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET') {
@@ -13,31 +14,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     const neonHealth = await checkNeonHealth();
-    let migrationVersion = null;
+    let migrationVersion = 0;
 
-    if (neonHealth.connected && pool) {
-      try {
-        const client = await pool.connect();
-        const mRes = await client.query('SELECT MAX(version) as version FROM schema_migrations;');
-        client.release();
-        migrationVersion = mRes.rows[0]?.version || 0;
-      } catch {
-        migrationVersion = 0;
-      }
+    if (neonHealth.connected) {
+      migrationVersion = await runIdempotentMigrations();
     }
 
-    const isHealthy = neonHealth.connected;
+    const isHealthy = neonHealth.connected && migrationVersion >= 1;
     const statusCode = isHealthy ? 200 : 503;
 
     return res.status(statusCode).json({
-      status: isHealthy ? 'healthy' : 'degraded-demo-mode',
+      status: isHealthy ? 'healthy' : 'degraded-schema-or-connection',
       service: 'STALO RECORDS Vercel Serverless Function (Neon PostgreSQL)',
       timestamp: new Date().toISOString(),
       database: {
         provider: 'Neon PostgreSQL',
-        connected: isHealthy,
+        connected: neonHealth.connected,
         schemaVersion: migrationVersion,
-        error: neonHealth.error ? 'Database connection degraded' : null,
+        error: !isHealthy ? 'Database connection or schema migration pending/degraded' : null,
       },
     });
   } catch (err) {
