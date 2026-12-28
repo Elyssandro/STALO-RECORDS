@@ -4,8 +4,8 @@
  */
 import express from 'express';
 import type { Request, Response } from 'express';
-import { checkNeonHealth, pool, unpooledPool } from '../db/neonDb';
-import { storageManager } from '../services/storageAbstraction';
+import { checkNeonHealth, pool, unpooledPool } from '../db/neonDb.js';
+import { storageManager } from '../services/storageAbstraction.js';
 
 // Secure admin email allowlist
 const ADMIN_ALLOWLIST = (process.env.ADMIN_EMAILS || 'elyssandro.castro@gmail.com').toLowerCase().split(',').map(e => e.trim());
