@@ -4,7 +4,10 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "api/index.ts": {
+    "api/health.ts": {
+      "maxDuration": 15
+    },
+    "api/[...path].ts": {
       "maxDuration": 30
     }
   },
